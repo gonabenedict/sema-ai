@@ -1,0 +1,1666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sema AI — Energy Waste Explorer</title>
+<link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  :root{
+    --bg:#0A1420; --panel:#0F1E2C; --panel-2:#132635;
+    --line:rgba(255,255,255,0.08);
+    --text:#E7EDF2; --muted:#8AA2B3;
+    --cool:#3FA9D6; --hot:#F0653C; --hot-dim:rgba(240,101,60,0.18);
+    --good:#5FBF8E;
+    font-family:'Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);}
+  .app{display:flex;flex-direction:column;height:100%;}
+
+  header{
+    display:flex;align-items:center;gap:16px;padding:14px 20px;
+    border-bottom:1px solid var(--line);background:var(--panel);flex-shrink:0;
+  }
+  .logo{display:flex;align-items:center;gap:10px;}
+  .logo-mark{width:26px;height:26px;border-radius:6px;
+    background:linear-gradient(135deg,var(--cool),var(--hot));flex-shrink:0;}
+  .logo-name{font-weight:700;font-size:16px;letter-spacing:-0.01em;}
+  .logo-sub{font-size:12px;color:var(--muted);}
+  .search{
+    margin-left:auto;position:relative;display:flex;align-items:center;gap:8px;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:8px;
+    padding:8px 12px;color:var(--muted);font-size:13px;max-width:340px;width:100%;
+  }
+  .search input{background:none;border:none;outline:none;color:var(--text);font:inherit;width:100%;}
+  .search-results{
+    position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:1000;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:10px;
+    overflow:hidden;display:none;box-shadow:0 10px 30px rgba(0,0,0,0.4);
+  }
+  .search-item{
+    display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;
+    background:none;border:none;color:var(--text);padding:10px 12px;font:inherit;
+    cursor:pointer;font-size:13px;
+  }
+  .search-item:hover{background:rgba(255,255,255,0.05);}
+  .search-item span{font-size:11px;color:var(--muted);}
+  .search-empty{padding:10px 12px;font-size:12px;color:var(--muted);}
+
+  main{display:flex;flex:1;min-height:0;}
+  .map-wrap{flex:1 1 60%;position:relative;min-width:0;}
+  #map{height:100%;width:100%;background:var(--bg);}
+  .legend{
+    position:absolute;bottom:16px;left:16px;z-index:500;
+    background:rgba(15,30,44,0.92);border:1px solid var(--line);border-radius:10px;
+    padding:10px 14px;font-size:12px;color:var(--muted);display:flex;gap:14px;
+  }
+  .legend span{display:flex;align-items:center;gap:6px;}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+
+  aside{
+    flex:0 0 400px;max-width:400px;background:var(--panel);
+    border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;
+  }
+  .panel-scroll{overflow-y:auto;padding:20px;flex:1;min-height:0;}
+  .empty{color:var(--muted);font-size:14px;line-height:1.6;margin-top:40px;text-align:center;padding:0 10px;}
+
+  .site-name{font-size:18px;font-weight:600;margin:0 0 2px;}
+  .site-type{font-size:12px;color:var(--muted);margin:0 0 18px;}
+
+  .stat-row{display:flex;gap:10px;margin-bottom:18px;}
+  .stat{flex:1;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:12px;}
+  .stat-label{font-size:11px;color:var(--muted);margin-bottom:4px;}
+  .stat-val{font-family:'JetBrains Mono',monospace;font-size:18px;}
+  .stat-val.hot{color:var(--hot);}
+  .stat-val.cool{color:var(--cool);}
+
+  .severity{display:flex;align-items:center;gap:8px;margin-bottom:20px;font-size:13px;}
+  .severity-bar{flex:1;height:6px;border-radius:3px;background:var(--panel-2);overflow:hidden;}
+  .severity-fill{height:100%;background:linear-gradient(90deg,var(--cool),var(--hot));}
+
+  .section-title{font-size:12px;color:var(--muted);margin:0 0 10px;}
+  .findings{list-style:none;margin:0 0 20px;padding:0;display:flex;flex-direction:column;gap:8px;}
+  .findings li{
+    background:var(--panel-2);border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px;font-size:13px;line-height:1.5;
+  }
+  .findings li b{color:var(--hot);font-weight:600;}
+
+  .chat{border-top:1px solid var(--line);padding:14px 20px;flex-shrink:0;}
+  .chat-log{display:flex;flex-direction:column;gap:10px;margin-bottom:10px;max-height:180px;overflow-y:auto;}
+  .msg{font-size:13px;line-height:1.55;padding:9px 11px;border-radius:9px;max-width:92%;white-space:pre-wrap;}
+  .msg.ai{background:var(--panel-2);border:1px solid var(--line);}
+  .msg.user{background:rgba(63,169,214,0.14);border:1px solid rgba(63,169,214,0.3);align-self:flex-end;}
+  .chat-input{display:flex;gap:8px;}
+  .chat-input input{
+    flex:1;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px;color:var(--text);font:inherit;font-size:13px;outline:none;
+  }
+  .chat-input input:focus{border-color:var(--cool);}
+  .chat-input input:disabled{opacity:0.5;}
+  .chat-input button{
+    background:var(--hot);border:none;border-radius:8px;padding:0 16px;
+    color:#1a0e08;font-weight:600;font-size:13px;cursor:pointer;
+  }
+  .chat-input button:hover{filter:brightness(1.08);}
+  .chat-input button:disabled{opacity:0.5;cursor:default;filter:none;}
+  .chat-status{font-size:11px;color:var(--muted);margin-top:6px;min-height:14px;}
+
+  .badge{
+    display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;
+    background:var(--hot-dim);color:var(--hot);border:1px solid rgba(240,101,60,0.35);
+    margin-bottom:14px;
+  }
+  .demo-note{
+    font-size:11px;color:var(--muted);padding:8px 20px;border-top:1px solid var(--line);
+    text-align:center;flex-shrink:0;
+  }
+
+  @media (max-width: 760px){
+    main{flex-direction:column;}
+    aside{flex:1 1 auto;max-width:none;border-left:none;border-top:1px solid var(--line);}
+    .map-wrap{flex:0 0 46%;}
+  }
+  .mic-btn{
+    width:40px;flex-shrink:0;background:var(--panel-2)!important;border:1px solid var(--line)!important;
+    color:var(--text)!important;font-size:16px;padding:0!important;touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  .mic-btn.listening{background:var(--hot)!important;border-color:var(--hot)!important;animation:pulse 1.1s infinite;}
+  .mic-btn.active-steady{background:var(--hot)!important;border-color:var(--hot)!important;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,101,60,.55)}100%{box-shadow:0 0 0 10px rgba(240,101,60,0)}}
+  .voice-opts{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:6px;}
+  .voice-opts input{accent-color:var(--hot);}
+.osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5);}   /* dark-mode look for OSM tiles only — not satellite */
+
+  .search-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0;}
+  .search-tag{font-size:10px;color:var(--cool);border:1px solid rgba(63,169,214,.4);border-radius:10px;padding:1px 6px;margin-left:6px;}
+  .search-hint{padding:8px 12px;font-size:11px;color:var(--muted);border-top:1px solid var(--line);}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px;}
+  .chip{background:var(--panel-2);border:1px solid var(--line);color:var(--text);border-radius:16px;
+    padding:7px 12px;font:inherit;font-size:12px;cursor:pointer;text-align:left;}
+  .chip:hover{border-color:var(--cool);}
+  .place-addr{font-size:12px;color:var(--muted);line-height:1.5;margin:0 0 14px;}
+  .place-note{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;color:var(--muted);}
+  .chat-log{max-height:220px!important;}
+  .mic-btn.busy{opacity:.6;cursor:default;}
+  .loc-btn{position:absolute;top:12px;right:12px;z-index:1000;background:rgba(15,30,44,.95);color:var(--text);
+    border:1px solid var(--line);border-radius:10px;padding:9px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+    box-shadow:0 2px 10px rgba(0,0,0,.35);}
+  .loc-btn:hover{border-color:var(--cool);}
+  .loc-btn:disabled{opacity:.7;cursor:default;}
+  .hs-list{display:flex;flex-direction:column;gap:6px;margin-top:8px;}
+  .hs-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--panel-2);border:1px solid var(--line);
+    border-radius:8px;padding:9px 11px;color:var(--text);font:inherit;cursor:pointer;}
+  .hs-item:hover{border-color:var(--cool);}
+  .hs-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0;border:1.5px dashed rgba(255,255,255,.55);}
+  .hs-main{flex:1;min-width:0;font-size:13px;line-height:1.35;}
+  .hs-main b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hs-main span{font-size:11px;color:var(--muted);}
+  .hs-score{font-size:11px;font-weight:600;flex-shrink:0;}
+  .fine{font-size:11px;color:var(--muted);line-height:1.5;margin-top:10px;}
+  .user-dot{width:16px;height:16px;border-radius:50%;background:#3FA9D6;border:3px solid #fff;box-shadow:0 0 0 0 rgba(63,169,214,.6);animation:userpulse 1.8s infinite;}
+  @keyframes userpulse{0%{box-shadow:0 0 0 0 rgba(63,169,214,.6)}100%{box-shadow:0 0 0 16px rgba(63,169,214,0)}}
+
+  /* ---------- Portfolio view ---------- */
+  .tabs{display:flex;gap:4px;margin-left:24px;}
+  .tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:8px 12px;cursor:pointer;}
+  .tab:hover{color:var(--text);} .tab.on{color:var(--cool);border-bottom-color:var(--cool);}
+  #portfolio{display:none;flex:1;min-height:0;overflow:auto;padding:22px 24px 30px;}
+  body.pf #portfolio{display:block;} body.pf main{display:none;}
+  .pf-top{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px;}
+  .pf-eyebrow,.mono{font-family:'JetBrains Mono',monospace;}
+  .pf-eyebrow{font-size:10px;letter-spacing:.08em;color:var(--cool);text-transform:uppercase;}
+  .pf-top h1{margin:4px 0 0;font-size:26px;letter-spacing:-.02em;}
+  .pf-top .sp{flex:1;}
+  .btn-hot{background:var(--hot);color:#fff;border:none;border-radius:6px;padding:10px 16px;font:600 12px 'JetBrains Mono',monospace;letter-spacing:.06em;cursor:pointer;}
+  .btn-hot:hover{filter:brightness(1.1);}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:18px;}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;}
+  .kpi.urgent{border-color:rgba(240,101,60,.55);background:linear-gradient(180deg,rgba(240,101,60,.10),var(--panel));}
+  .kpi .lb{font:10px 'JetBrains Mono',monospace;letter-spacing:.07em;color:var(--muted);text-transform:uppercase;}
+  .kpi .val{font-size:38px;font-weight:700;letter-spacing:-.03em;margin:14px 0 4px;} .kpi.urgent .val{color:var(--hot);}
+  .kpi .val small{font-size:15px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:4px;}
+  .kpi .ds{font-size:12px;color:var(--muted);line-height:1.4;} .kpi .ft{margin-top:12px;font:10px 'JetBrains Mono',monospace;color:var(--cool);}
+  .kpi.urgent .ft{color:var(--hot);}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:18px;}
+  .filters select,.filters input{background:var(--panel-2);border:1px solid var(--line);border-radius:6px;color:var(--text);font:11px 'JetBrains Mono',monospace;padding:9px 10px;outline:none;}
+  .filters input{flex:1;min-width:200px;}
+  .pf-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:18px;align-items:start;}
+  @media(max-width:1000px){.pf-grid{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:18px;}
+  .card-h{display:flex;align-items:center;gap:10px;padding:14px 16px;font-weight:600;font-size:14px;border-bottom:1px solid var(--line);}
+  .card-h .pill{margin-left:auto;font:10px 'JetBrains Mono',monospace;color:var(--muted);background:var(--panel-2);padding:4px 8px;border-radius:4px;}
+  .card-b{padding:14px 16px;}
+  .tbl-wrap{overflow-x:auto;}
+  table.fleet{width:100%;border-collapse:collapse;min-width:720px;}
+  .fleet th{font:10px 'JetBrains Mono',monospace;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;text-align:left;padding:10px 14px;background:rgba(0,0,0,.15);}
+  .fleet th.s{cursor:pointer;} .fleet th.s:hover{color:var(--text);}
+  .fleet td{padding:14px;border-top:1px solid var(--line);font-size:13px;vertical-align:middle;}
+  .fleet tr.row{cursor:pointer;} .fleet tr.row:hover td{background:rgba(63,169,214,.06);}
+  .fac b{display:flex;align-items:center;gap:8px;font-weight:600;} .fac i{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+  .fac span{display:block;margin:3px 0 0 16px;font:10px 'JetBrains Mono',monospace;color:var(--muted);}
+  .tag{font:10px 'JetBrains Mono',monospace;background:var(--panel-2);padding:3px 7px;border-radius:4px;color:var(--muted);}
+  .dl{font:600 12px 'JetBrains Mono',monospace;} .dl small{display:block;font-weight:400;font-size:10px;color:var(--muted);margin-top:3px;}
+  .urg{font:600 10px 'JetBrains Mono',monospace;letter-spacing:.05em;padding:5px 9px;border-radius:4px;border:1px solid;white-space:nowrap;}
+  .pager{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line);font:10px 'JetBrains Mono',monospace;color:var(--muted);}
+  .pager .sp{flex:1;} .pager button{background:var(--panel-2);border:1px solid var(--line);color:var(--text);border-radius:4px;width:26px;height:26px;cursor:pointer;font:inherit;}
+  .pager button.on{border-color:var(--cool);color:var(--cool);}
+  .reg{margin-bottom:14px;} .reg .t{display:flex;justify-content:space-between;gap:10px;font:11px 'JetBrains Mono',monospace;margin-bottom:6px;}
+  .reg .t span{color:var(--muted);text-align:right;} .bar{display:flex;height:5px;border-radius:3px;overflow:hidden;gap:1px;}
+  .lgd{display:flex;gap:12px;flex-wrap:wrap;font:10px 'JetBrains Mono',monospace;color:var(--muted);margin-top:4px;}
+  .lgd i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;}
+  .swath{display:flex;gap:12px;align-items:center;font:11px 'JetBrains Mono',monospace;line-height:1.5;} .swath .cd{margin-left:auto;background:rgba(63,169,214,.12);border:1px solid rgba(63,169,214,.4);color:var(--cool);padding:6px 8px;border-radius:4px;}
+
+  /* ---------- Power usage estimator ---------- */
+  .est-status{font-size:12px;color:var(--muted);line-height:1.5;margin:0 0 10px;}
+  .est-status b{color:var(--text);font-weight:600;}
+  .est-form{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:0 0 14px;}
+  .est-f{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);min-width:0;}
+  .est-f.wide{grid-column:1 / -1;}
+  .est-f input[type=number],.est-f select{background:var(--panel-2);border:1px solid var(--line);border-radius:7px;color:var(--text);
+    font:inherit;font-size:13px;padding:8px 9px;outline:none;width:100%;min-width:0;}
+  .est-f input:focus,.est-f select:focus{border-color:var(--cool);}
+  .est-f.chk{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:12px;padding-top:14px;}
+  .est-f.chk input{accent-color:var(--hot);}
+  .est-hero{background:linear-gradient(180deg,rgba(240,101,60,.10),var(--panel-2));border:1px solid rgba(240,101,60,.4);border-radius:10px;padding:14px;margin-bottom:10px;}
+  .est-big{font-family:'JetBrains Mono',monospace;font-size:26px;color:var(--hot);letter-spacing:-.02em;}
+  .est-big small{font-size:12px;color:var(--muted);margin-left:6px;letter-spacing:0;}
+  .est-range{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5;}
+  .est-conf{display:inline-block;font-size:10px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);margin-left:4px;}
+  .est-conf.higher{color:var(--good);border-color:rgba(95,191,142,.5);} .est-conf.medium{color:#E8B84B;border-color:rgba(232,184,75,.5);} .est-conf.low{color:var(--hot);border-color:rgba(240,101,60,.5);}
+  .est-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+  .est-stats .stat{padding:10px;} .est-stats .stat-val{font-size:15px;} .est-stats .stat-val small{font-size:10px;color:var(--muted);}
+  .est-row{margin-bottom:9px;font-size:12px;}
+  .est-row .t{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;}
+  .est-row .t span{color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:11px;white-space:nowrap;}
+  .est-row .bar{height:6px;background:var(--panel-2);}
+  .est-row .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cool),var(--hot));border-radius:3px;}
+  .est-bill{border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.5;margin:10px 0;border:1px solid var(--line);background:var(--panel-2);}
+  .est-bill.up{border-color:rgba(240,101,60,.5);} .est-bill.down{border-color:rgba(95,191,142,.5);}
+  details.est-how{margin:10px 0 0;font-size:12px;color:var(--muted);}
+  details.est-how summary{cursor:pointer;color:var(--cool);font-weight:600;}
+  details.est-how ul{margin:8px 0 0;padding-left:18px;line-height:1.55;} details.est-how li{margin-bottom:4px;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-mark"></div>
+      <div>
+        <div class="logo-name">Sema AI</div>
+        <div class="logo-sub">Energy waste, seen from orbit</div>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab on" data-view="map" type="button">Thermal Map</button>
+      <button class="tab" data-view="portfolio" type="button">Portfolio</button>
+    </nav>
+    <div class="search">
+      <button class="search-btn" id="searchBtn" type="button" aria-label="Search">🔍</button> <input type="text" id="searchInput" placeholder="Search any place — city, address, facility…" autocomplete="off">
+      <div class="search-results" id="searchResults"></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="map-wrap">
+      <div id="map"></div>
+      <button class="loc-btn" id="locBtn" type="button">📍 My location</button>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--good)"></span> Normal</span>
+        <span><span class="dot" style="background:#E8B84B"></span> Elevated</span>
+        <span><span class="dot" style="background:var(--hot)"></span> High waste</span>
+        <span><span class="dot" style="background:transparent;border:1.5px dashed var(--muted)"></span> Estimated hotspot</span>
+      </div>
+    </div>
+
+    <aside>
+      <div class="panel-scroll" id="panel">
+        
+      </div>
+      <div class="chat" id="chatBox">
+        <div class="section-title" id="chatTitle">Ask Sema AI</div>
+        <div class="chat-log" id="chatLog"></div>
+        <div class="chat-input">
+          <input type="text" id="chatInput" placeholder="Type, or press and hold the mic to speak…">
+          <button id="chatSpeak" class="mic-btn" type="button" title="Read the latest reply aloud" aria-label="Read the latest reply aloud">🔊</button>
+          <button id="chatMic" class="mic-btn" type="button" title="Press and hold to talk" aria-label="Press and hold to talk">🎤</button>
+          <button id="chatSend">Ask</button>
+        </div>
+        <div class="chat-status" id="chatStatus"></div>
+      </div>
+    </aside>
+  </main>
+
+
+  <section id="portfolio">
+    <div class="pf-top">
+      <div>
+        <div class="pf-eyebrow">Enterprise telemetry // Portfolio screening // Thermal loss inversion</div>
+        <h1>Portfolio &amp; Fleet Screening</h1>
+      </div>
+      <div class="sp"></div>
+      <button class="btn-hot" id="pfAdd" type="button">+ ADD NEW FACILITY</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="lb">Total monitored area</div><div class="val">18.4M<small>sq ft</small></div><div class="ds">Across 42 industrial &amp; municipal facilities</div><div class="ft">↗ +3 added this orbital month (+1.2M sq ft)</div></div>
+      <div class="kpi urgent"><div class="lb">Detected annual heat waste</div><div class="val">$2.84M<small>/ yr</small></div><div class="ds">Estimated thermal leakage across roofing &amp; vents</div><div class="ft">Peak flux: +14.6 MW avoidable radiative loss</div></div>
+      <div class="kpi"><div class="lb">Carbon abatement potential</div><div class="val">8,420<small>tCO2e/yr</small></div><div class="ds">Through targeted insulation &amp; HVAC remediation</div><div class="ft">≈ 1,830 gas cars removed permanently</div></div>
+      <div class="kpi"><div class="lb">Flagged urgent anomalies</div><div class="val">14<small>Hotspots</small></div><div class="ds">Spanning 6 priority mission-critical facilities</div><div class="ft">! Immediate physical thermal dispatch advised</div></div>
+    </div>
+
+    <div class="filters">
+      <select id="fType"><option value="">Type: All</option></select>
+      <select id="fSev"><option value="">Severity: All bands</option><option value="critical">Critical (&gt;8°C)</option><option value="elevated">Elevated (4–8°C)</option><option value="cold">Cold leak</option><option value="nominal">Nominal</option></select>
+      <input id="fQ" type="text" placeholder="Filter facility, address or asset…">
+    </div>
+
+    <div class="pf-grid">
+      <div>
+        <div class="card">
+          <div class="card-h">Monitored Fleet Infrastructure <span class="pill" id="fleetCount">42 SITES ONLINE</span>
+            <button class="tag" id="csvBtn" type="button" style="cursor:pointer;border:1px solid var(--line)">⬇ CSV</button></div>
+          <div class="tbl-wrap"><table class="fleet"><thead><tr>
+            <th>Facility &amp; location</th><th>Class</th><th>Footprint</th><th class="s" data-k="delta">Max thermal Δ ▾</th><th class="s" data-k="waste">Est. waste ($/yr)</th><th class="s" data-k="rank">Urgency</th>
+          </tr></thead><tbody id="fleetBody"></tbody></table></div>
+          <div class="pager"><span id="pgInfo"></span><span class="sp"></span><span id="pgBtns" style="display:flex;gap:6px"></span></div>
+        </div>
+      </div>
+      <div>
+        <div class="card"><div class="card-h">Regional Hotspot Distribution <span class="pill">LEO GIS SECTORS</span></div><div class="card-b" id="regions"></div></div>
+        <div class="card"><div class="card-h">Portfolio Energy Waste Trend <span class="pill">12 MO</span></div><div class="card-b">
+          <div style="font-size:24px;font-weight:700;color:var(--hot)">$2.84M <span class="mono" style="font-size:10px;font-weight:400;color:var(--muted)">current run-rate</span></div>
+          <div class="fine" style="margin:6px 0 10px">Projected reduction post-audit remediation: −$1.1M / yr</div>
+          <svg id="trend" viewBox="0 0 300 110" style="width:100%;height:auto;background:rgba(0,0,0,.15);border-radius:6px"></svg>
+          <div class="pager" style="border:0;padding:8px 0 0"><span>Thermal inversion accuracy: 94.2%</span></div></div></div>
+        <div class="card"><div class="card-b swath"><div>Next swath scheduled<br><span style="color:var(--muted)">Target: Baton Rouge &amp; Gulf Refining Belt</span></div><div class="cd" id="swathCd">T − 04:12:08</div></div></div>
+      </div>
+    </div>
+    <div class="fine" style="margin-top:4px">Sample portfolio — hand-written demo data, like the five New York sites. Click any facility to open it on the map and ask Sema AI about it.</div>
+  </section>
+
+  <div class="demo-note" id="demoNote">Sample sites and thermal readings are demo data. Place search and building outlines come from OpenStreetMap. Click any building to estimate its power use (modelled, not metered).</div>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Point this at your backend if it's running somewhere other than localhost:3000
+// When served by the backend (http://localhost:3000) this is empty (same origin).
+// If you open the file directly, it falls back to the local backend.
+// In production (frontend on GitHub Pages/Netlify/etc.) set it in config.js: window.SEMA_API_BASE = "https://your-backend.onrender.com"
+const API_BASE = (window.SEMA_API_BASE || '').replace(/\/+$/,'') || (location.protocol === 'file:' ? 'http://localhost:3000' : '');
+const CHAT_URL = API_BASE + '/api/chat';
+
+const sites = [
+  {
+    id:"riverside_mill", name:"Riverside Textile Mill", type:"Industrial facility",
+    lat:40.735, lng:-73.99, severity:0.82, baseline:22.4, hot:31.8,
+    findings:[
+      "East wing roof reads <b>+9.4°C</b> above the site baseline — consistent with insulation failure or an uninsulated process area.",
+      "North loading dock shows a smaller, steady anomaly — likely a door seal issue rather than structural loss.",
+      "No significant anomaly on the west wing; recent re-roofing there appears effective."
+    ],
+    ai:"The east wing is your highest-priority fix — a heat signature this size, this consistent, usually points to failed roof insulation rather than equipment. I'd start there before the loading dock; it's a smaller, cheaper problem."
+  },
+  {
+    id:"northgate_warehouse", name:"Northgate Distribution Warehouse", type:"Commercial / logistics",
+    lat:40.741, lng:-74.002, severity:0.45, baseline:20.1, hot:24.6,
+    findings:[
+      "Moderate elevation across the main roof, roughly uniform — typical of an aging but not failing insulation layer.",
+      "No hotspots around HVAC units, suggesting mechanical systems are not the main issue here."
+    ],
+    ai:"This one's a slower burn than Riverside — nothing's failing outright, but the roof is running warmer than it should site-wide. Worth scheduling a proper insulation check within the next year rather than treating it as urgent."
+  },
+  {
+    id:"maple_court", name:"Maple Court (residential block)", type:"Residential — modeled estimate",
+    lat:40.729, lng:-73.982, severity:0.3, baseline:19.5, hot:22.0,
+    findings:[
+      "Block-level estimate only — satellite resolution can't isolate individual homes here.",
+      "A handful of units show slightly elevated readings relative to the block average, worth a closer look."
+    ],
+    ai:"Heads up — this is a modeled neighborhood-level estimate, not a per-home reading. A couple of units stand out from the block average, but I'd treat this as a shortlist for a proper walk-through, not a diagnosis."
+  },
+  {
+    id:"eastside_cold", name:"Eastside Cold Storage", type:"Industrial facility",
+    lat:40.746, lng:-73.975, severity:0.68, baseline:18.0, hot:25.1,
+    findings:[
+      "Refrigeration plant room reads well above ambient — likely compressor inefficiency or a refrigerant leak.",
+      "Dock doors on the south face show repeated short anomalies, consistent with doors left open during loading."
+    ],
+    ai:"For a cold storage site, a warm plant room is the standout issue — that's usually compressor wear or refrigerant loss, both worth an HVAC technician's attention before it gets worse or more expensive."
+  },
+  {
+    id:"harbor_view", name:"Harbor View Apartments", type:"Residential — modeled estimate",
+    lat:40.732, lng:-74.01, severity:0.22, baseline:19.0, hot:20.8,
+    findings:[
+      "Overall block reads close to the seasonal baseline — no major waste signal detected.",
+      "One corner unit is modestly elevated; could be a top-floor insulation gap or simply more window exposure."
+    ],
+    ai:"This block looks fine overall. The one elevated corner unit is worth a quick look, but there's nothing here that points to urgent or widespread waste."
+  }
+];
+
+const map = L.map('map', {zoomControl:true}).setView([40.735, -73.99], 13);
+const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  maxZoom:19,
+  className:'osm-dark',
+  keepBuffer:4,            // keep more tiles around the view so panning feels instant
+  updateWhenZooming:false, // don't fetch tiles mid-zoom animation
+  updateWhenIdle:true
+}).addTo(map);
+
+// Google satellite layers — only offered when the server has GOOGLE_MAPS_API_KEY set.
+// Tiles are fetched through the backend so the key never reaches the browser.
+fetch(API_BASE + '/api/map/config').then(r => r.ok ? r.json() : null).then(cfg => {
+  if(!cfg || !cfg.google) return;
+  const g = style => L.tileLayer(API_BASE + '/api/map/tiles/' + style + '/{z}/{x}/{y}', {
+    attribution:'Imagery &copy; Google',
+    maxZoom:21, maxNativeZoom:20, keepBuffer:4, updateWhenZooming:false, updateWhenIdle:true
+  });
+  L.control.layers({
+    'Map (dark)': osmLayer,
+    'Satellite (Google)': g('satellite'),
+    'Satellite + labels': g('hybrid')
+  }, null, {position:'topright', collapsed:true}).addTo(map);
+}).catch(()=>{});
+
+const bldgLayer = L.layerGroup().addTo(map);   // outline of the building being estimated
+
+function severityColor(s){
+  if(s > 0.65) return '#F0653C';
+  if(s > 0.35) return '#E8B84B';
+  return '#5FBF8E';
+}
+
+const markers = {};
+sites.forEach(site=>{
+  const color = severityColor(site.severity);
+  L.circle([site.lat, site.lng], {
+    radius: 260 + site.severity*260, color, fillColor: color, fillOpacity:0.18, weight:1.5, opacity:0.7
+  }).addTo(map);
+  const m = L.circleMarker([site.lat, site.lng], {
+    radius:8, color:'#0A1420', weight:2, fillColor:color, fillOpacity:1
+  }).addTo(map);
+  m.on('click', ()=>selectSite(site.id));
+  markers[site.id] = m;
+});
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ---------------- Context: home | site | place | area ----------------
+const CLICK_SEED = "I'm estimating the power use of the building you clicked. Check the details above look right, then ask me how the number was worked out or how to bring it down.";
+const GREETING = "Hi, I'm Sema AI. Ask me anything about energy — where buildings waste it, how to cut bills, insulation, HVAC, solar. You can type, or tap the mic and talk to me.";
+let context = { kind:'home' };
+const chatState = {};
+let placeMarker = null, placeRing = null;
+
+const SUGGEST = {
+  home:  ["How can a factory cut its energy bill?", "What does a thermal hotspot on a roof mean?", "Is insulation or solar a better first investment?"],
+  site:  ["What should be fixed first?", "What would fixing this cost?", "How much energy could this be wasting?"],
+  place: ["How was this power estimate calculated?", "How could this building cut its electricity use?", "What usually wastes energy in buildings like this?"],
+  area:  ["Which of these areas wastes the most energy, and why?", "How can I cut energy use in my own home here?", "What would a thermal survey of this area look for?"]
+};
+
+function ctxKey(c=context){
+  if(c.kind==='site') return 'site:'+c.site.id;
+  if(c.kind==='place') return 'place:'+c.place.lat.toFixed(4)+','+c.place.lng.toFixed(4);
+  if(c.kind==='area') return 'area:'+c.area.lat.toFixed(3)+','+c.area.lng.toFixed(3);
+  return 'home';
+}
+function ensureChat(c=context){
+  const k = ctxKey(c);
+  if(!chatState[k]){
+    if(c.kind==='place'){
+      chatState[k] = { turns: c.place.clicked ? [{role:'assistant', content:CLICK_SEED}] : [] };   // searched places start empty — the AI insight becomes the first message
+    } else {
+      let first = GREETING;
+      if(c.kind==='site') first = c.site.ai;
+      if(c.kind==='area') first = `This is your location${c.area.name ? ' — '+c.area.name : ''}. Ask me anything about its energy profile.`;
+      chatState[k] = { turns:[{role:'assistant', content:first}] };
+    }
+  }
+  return chatState[k];
+}
+function chipsHtml(kind){
+  return `<div class="section-title" style="margin-top:18px">Try asking</div><div class="chips">` +
+    SUGGEST[kind].map(q=>`<button class="chip" data-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('') + `</div>`;
+}
+
+function renderHome(){
+  document.getElementById('panel').innerHTML =
+    `<div class="empty">Search any place above, tap <b>📍 My location</b> to see your area's likely high-waste hotspots, select a marker, or <b>click any building</b> on the map to estimate its power usage. You can ask Sema AI any energy question below — by typing or by voice.</div>` + chipsHtml('home');
+}
+
+function refreshChat(){
+  ensureChat();
+  const title = document.getElementById('chatTitle');
+  title.textContent = context.kind==='site' ? `Ask Sema AI about ${context.site.name}`
+    : context.kind==='place' ? `Ask Sema AI about ${context.place.name}`
+    : context.kind==='area' ? `Ask Sema AI about ${context.area.name || 'your area'}` : 'Ask Sema AI';
+  renderChatLog();
+}
+
+function selectSite(id){
+  const site = sites.find(s=>s.id===id);
+  context = { kind:'site', site };
+  clearPlaceMarker(); clearArea();
+  const deltaC = (site.hot - site.baseline).toFixed(1);
+  document.getElementById('panel').innerHTML = `
+    <span class="badge">${site.severity>0.65?'High waste signal':site.severity>0.35?'Elevated signal':'Normal range'}</span>
+    <h2 class="site-name">${escapeHtml(site.name)}</h2>
+    <p class="site-type">${escapeHtml(site.type)}</p>
+    <div class="stat-row">
+      <div class="stat"><div class="stat-label">Baseline temp</div><div class="stat-val cool">${site.baseline}°C</div></div>
+      <div class="stat"><div class="stat-label">Hotspot temp</div><div class="stat-val hot">${site.hot}°C</div></div>
+      <div class="stat"><div class="stat-label">Δ anomaly</div><div class="stat-val hot">+${deltaC}°C</div></div>
+    </div>
+    <div class="severity">
+      <span style="color:var(--muted)">Waste severity</span>
+      <div class="severity-bar"><div class="severity-fill" style="width:${site.severity*100}%"></div></div>
+    </div>
+    <div class="section-title">Findings</div>
+    <ul class="findings">${site.findings.map(f=>`<li>${f}</li>`).join('')}</ul>
+    <div class="section-title" style="margin-top:6px">Power usage estimate</div>
+    <div id="estBox"></div>` + chipsHtml('site');
+  document.getElementById('chatStatus').textContent = '';
+  refreshChat();
+  mountEstimator(document.getElementById('estBox'), { lat:site.lat, lng:site.lng, target:site, hintUse:HINT_BY_SITE_TYPE[site.type], getCountry:() => 'United States' });
+}
+
+function clearPlaceMarker(){
+  if(placeMarker){ map.removeLayer(placeMarker); placeMarker = null; }
+  if(placeRing){ map.removeLayer(placeRing); placeRing = null; }
+  bldgLayer.clearLayers();
+}
+
+function selectPlace(p, opts={}){
+  context = { kind:'place', place:p };
+  clearPlaceMarker();
+  if(!opts.keepArea) clearArea();
+  placeRing = L.circle([p.lat,p.lng], {radius:p.clicked ? 18 : 180, color:'#3FA9D6', fillColor:'#3FA9D6', fillOpacity:0.15, weight:1.5}).addTo(map);
+  placeMarker = L.circleMarker([p.lat,p.lng], {radius:9, color:'#0A1420', weight:2, fillColor:'#3FA9D6', fillOpacity:1}).addTo(map);
+
+  if(opts.noFly){
+    if(map.getZoom() < 16) map.flyTo([p.lat,p.lng], 17, {duration:0.6});   // clicked point: only zoom in if we're too far out to see buildings
+  } else if(p.bbox && p.bbox.length===4){
+    const [s,n,w,e] = p.bbox;
+    if(n-s > 0.0004 || e-w > 0.0004) map.flyToBounds([[s,w],[n,e]], {maxZoom:17, duration:0.7, padding:[30,30]});
+    else map.flyTo([p.lat,p.lng], 17, {duration:0.7});
+  } else map.flyTo([p.lat,p.lng], 16, {duration:0.7});
+
+  const rest = p.display_name.split(',').slice(1).join(',').trim();
+  document.getElementById('panel').innerHTML = `
+    <span class="badge" style="background:rgba(63,169,214,.16);color:var(--cool);border-color:rgba(63,169,214,.4)">Location</span>
+    <h2 class="site-name" id="placeName">${escapeHtml(p.name)}</h2>
+    <p class="place-addr" id="placeAddr">${escapeHtml(rest || p.display_name)}<br><span style="font-family:'JetBrains Mono',monospace">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</span></p>
+    ${p.hotspot ? `<p class="fine" style="margin:-6px 0 12px">Estimated energy hotspot: a ${escapeHtml(p.category.toLowerCase())} found on OpenStreetMap — an estimate from facility type, not a measured thermal reading.</p>` : ''}
+    ${p.clicked ? '' : `<div class="section-title">Sema AI insight</div>
+    <div class="place-note" id="placeBrief">Analysing this location…</div>`}
+    <div class="section-title" style="margin-top:18px">Power usage estimate</div>
+    <div id="estBox"></div>`
+    + ((p.hotspot || p.fromArea) && lastArea ? `<button class="chip" id="backArea" style="margin-top:12px">← Back to area overview</button>` : '') + chipsHtml('place');
+  document.getElementById('chatStatus').textContent = '';
+  refreshChat();
+  mountEstimator(document.getElementById('estBox'), { lat:p.lat, lng:p.lng, target:p, hintUse:HINT_BY_CATEGORY[p.category], getCountry:() => countryOf(p) });
+  if(!p.clicked) loadPlaceInsight(p);
+}
+
+async function loadPlaceInsight(p){
+  const stillHere = () => context.kind==='place' && context.place===p;
+  try{
+    const res = await fetch(CHAT_URL, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        question: p.hotspot
+          ? `Give me a short automatic insight on this facility: what a ${p.category.toLowerCase()} like this typically wastes energy on, and the top one or two things worth checking.`
+          : `Give me a short automatic insight on this location: what kind of place this likely is, what usually wastes energy in places like it, and one practical thing to check.`,
+        history:[], place:{ name:p.name, address:p.display_name, lat:p.lat, lng:p.lng, thermal_data_available:false, note:p.note }
+      })
+    });
+    const d = await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(d.error || `Request failed (${res.status})`);
+    if(stillHere()){
+      const el = document.getElementById('placeBrief');
+      if(el) el.textContent = d.answer;
+    }
+    ensureChat({kind:'place', place:p}).turns.push({role:'assistant', content:d.answer});
+  }catch(e){
+    console.error(e);
+    if(stillHere()){
+      const el = document.getElementById('placeBrief');
+      if(el) el.textContent = `Couldn't generate an insight: ${e.message}`;
+    }
+  }finally{
+    if(stillHere()) renderChatLog();
+  }
+}
+
+function renderChatLog(){
+  const log = document.getElementById('chatLog');
+  const turns = ensureChat().turns;
+  log.innerHTML = turns.length
+    ? turns.map(t => `<div class="msg ${t.role==='user'?'user':'ai'}">${escapeHtml(t.content)}</div>`).join('')
+    : `<div class="msg ai">Analysing…</div>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+document.getElementById('panel').addEventListener('click', e=>{
+  const chip = e.target.closest('.chip');
+  if(!chip || !chip.dataset.q) return;   // (other chip-styled buttons are handled separately)
+  document.getElementById('chatInput').value = chip.dataset.q;
+  sendMsg();
+});
+
+// ---------------- Search: demo sites + any place worldwide ----------------
+const searchInput = document.getElementById('searchInput');
+const searchResults = document.getElementById('searchResults');
+let searchItems = [];
+let searchSeq = 0;
+
+function localMatches(q){
+  q = q.toLowerCase();
+  return sites.filter(s => s.name.toLowerCase().includes(q) || s.type.toLowerCase().includes(q))
+    .map(s => ({kind:'site', site:s}));
+}
+function renderSearch(items, footer){
+  searchItems = items;
+  const html = items.map((it,i)=> it.kind==='site'
+    ? `<button class="search-item" data-i="${i}">${escapeHtml(it.site.name)}<span>${escapeHtml(it.site.type)} <b class="search-tag">Demo site</b></span></button>`
+    : `<button class="search-item" data-i="${i}">${escapeHtml(it.place.name)}<span>${escapeHtml(it.place.display_name)}</span></button>`
+  ).join('');
+  searchResults.innerHTML = html + (footer ? `<div class="search-hint">${escapeHtml(footer)}</div>` : '');
+  searchResults.style.display = (items.length || footer) ? 'block' : 'none';
+}
+
+function chooseItem(it){
+  if(it.kind==='site'){
+    clearPlaceMarker();
+    map.flyTo([it.site.lat, it.site.lng], 15, {duration:0.6});
+    selectSite(it.site.id);
+    searchInput.value = it.site.name;
+  } else {
+    selectPlace(it.place);
+    searchInput.value = it.place.display_name;
+  }
+}
+
+async function geocode(q){
+  // 1) via the local backend  2) fall back to OpenStreetMap Nominatim directly from the browser
+  try{
+    const res = await fetch(`${API_BASE}/api/geocode?q=${encodeURIComponent(q)}`);
+    const data = await res.json().catch(()=>({}));
+    if(res.ok && Array.isArray(data.results)) return data.results;
+  }catch(_){}
+  const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&dedupe=1&q=' + encodeURIComponent(q), {headers:{'Accept-Language':'en'}});
+  if(!res.ok) throw new Error('place-search service unavailable');
+  const raw = await res.json();
+  return raw.map(r => ({
+    name: r.name || String(r.display_name).split(',')[0], display_name: r.display_name,
+    lat: parseFloat(r.lat), lng: parseFloat(r.lon),
+    bbox: r.boundingbox ? r.boundingbox.map(Number) : null
+  }));
+}
+
+async function runSearch(){
+  const q = searchInput.value.trim();
+  if(q.length < 2) return;
+  const seq = ++searchSeq;
+  const local = localMatches(q);
+  renderSearch(local, 'Searching places…');
+  try{
+    const results = await geocode(q);
+    if(seq !== searchSeq) return;               // a newer search replaced this one
+    const remote = results.map(place => ({kind:'place', place}));
+    const items = [...local, ...remote];
+    if(!items.length){ renderSearch([], `No places found for "${q}". Try a city, street or landmark.`); return; }
+    renderSearch(items, '');
+    chooseItem(items[0]);                       // jump straight to the best match
+  }catch(err){
+    if(seq !== searchSeq) return;
+    console.error(err);
+    renderSearch(local, `Place search failed (${err.message}). Check your internet connection and try again.`);
+    if(local.length) chooseItem(local[0]);
+  }
+}
+
+searchInput.addEventListener('input', ()=>{
+  const q = searchInput.value.trim();
+  ++searchSeq;
+  if(q.length < 2){ searchResults.style.display='none'; return; }
+  renderSearch(localMatches(q), 'Press Enter to search places worldwide');
+});
+searchInput.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); runSearch(); } });
+document.getElementById('searchBtn').addEventListener('click', runSearch);
+searchResults.addEventListener('click', e=>{
+  const btn = e.target.closest('.search-item');
+  if(!btn) return;
+  chooseItem(searchItems[+btn.dataset.i]);
+  searchResults.style.display = 'none';
+});
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.search')) searchResults.style.display = 'none';
+});
+
+// ---------------- Chat: local backend -> Groq ----------------
+document.getElementById('chatSend').addEventListener('click', ()=>sendMsg());
+document.getElementById('chatInput').addEventListener('keydown', e=>{ if(e.key==='Enter') sendMsg(); });
+
+let askedByVoice = false;
+
+async function sendMsg(){
+  const input = document.getElementById('chatInput');
+  const sendBtn = document.getElementById('chatSend');
+  const status = document.getElementById('chatStatus');
+  const text = input.value.trim();
+  if(!text || input.disabled) return;
+  input.value = '';
+  stopSpeaking();
+
+  const state = ensureChat();
+  const history = state.turns.map(t => ({role:t.role, content:t.content}));
+  state.turns.push({role:'user', content:text});
+  renderChatLog();
+
+  input.disabled = true; sendBtn.disabled = true;
+  status.textContent = 'Thinking…';
+
+  const body = { question:text, history };
+  if(context.kind==='site'){
+    const s = context.site;
+    body.site = {
+      name:s.name, type:s.type, baseline_temp_c:s.baseline, hotspot_temp_c:s.hot,
+      delta_c:+(s.hot - s.baseline).toFixed(1), waste_severity_0to1:s.severity,
+      findings:s.findings.map(f => f.replace(/<[^>]+>/g,'')), power_estimate:s.estimate
+    };
+  } else if(context.kind==='area'){
+    body.place = areaPlace(context.area);
+  } else if(context.kind==='place'){
+    const p = context.place;
+    body.place = { name:p.name, address:p.display_name, lat:p.lat, lng:p.lng, thermal_data_available:false, note:p.note, power_estimate:p.estimate };
+  }
+
+  try{
+    const res = await fetch(CHAT_URL, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+    });
+    if(!res.ok){
+      const errBody = await res.json().catch(()=>({}));
+      throw new Error(errBody.error || `Request failed (${res.status})`);
+    }
+    const data = await res.json();
+    state.turns.push({role:'assistant', content:data.answer});
+    status.textContent = '';
+  }catch(e){
+    console.error(e);
+    const unreachable = e instanceof TypeError;   // fetch itself failed = server not running
+    state.turns.push({role:'assistant', content: unreachable
+      ? `Couldn't reach the backend at ${CHAT_URL || location.origin} — is it running? (${e.message})`
+      : `Sema AI hit a problem: ${e.message}`});
+    status.textContent = 'Request failed.';
+  }finally{
+    askedByVoice = false;
+    renderChatLog();
+    input.disabled = false; sendBtn.disabled = false;
+    input.focus();
+  }
+}
+
+// ---------------- Voice: hold the mic to talk -> Groq Whisper (via backend) ----------------
+const micBtn = document.getElementById('chatMic');
+const statusEl = document.getElementById('chatStatus');
+let stream = null, recorder = null, chunks = [], recording = false, recStart = 0, maxTimer = null;
+
+function pickMime(){
+  if(typeof MediaRecorder === 'undefined') return '';
+  return ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4']
+    .find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+
+function cleanupRecording(){
+  recording = false;
+  clearTimeout(maxTimer); maxTimer = null;
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream = null; }
+  micBtn.classList.remove('listening');
+}
+
+function stopRecording(){
+  if(recorder && recorder.state !== 'inactive') recorder.stop();
+}
+
+async function startRecording(){
+  if(recording || micBtn.disabled) return;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined'){
+    statusEl.textContent = 'Voice needs a modern browser and http://localhost:3000 (not a file:// page).';
+    return;
+  }
+  stopSpeaking();
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}});
+  }catch(e){
+    statusEl.textContent = e.name==='NotFoundError' ? 'No microphone found.'
+      : 'Microphone blocked — allow mic access for this page (lock icon in the address bar) and try again.';
+    return;
+  }
+  const mime = pickMime();
+  recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
+  chunks = []; recording = true; recStart = Date.now();
+  recorder.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = onRecorded;
+  recorder.start();
+  micBtn.classList.add('listening');
+  statusEl.textContent = 'Listening… release the mic when you\u2019re done';
+  maxTimer = setTimeout(stopRecording, 45000);   // safety cap on how long one hold can record
+}
+
+async function onRecorded(){
+  const type = (recorder && recorder.mimeType) || 'audio/webm';
+  const blob = new Blob(chunks, {type});
+  const heldMs = Date.now() - recStart;
+  cleanupRecording();
+
+  if(blob.size < 1500 || heldMs < 300){
+    statusEl.textContent = 'Press and hold the mic, then speak, then release.';
+    return;
+  }
+
+  micBtn.disabled = true; micBtn.classList.add('busy');
+  statusEl.textContent = 'Transcribing…';
+  try{
+    const res = await fetch(API_BASE + '/api/transcribe', {
+      method:'POST', headers:{'Content-Type': blob.type || 'audio/webm'}, body: blob
+    });
+    const data = await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(data.error || `Transcription failed (${res.status})`);
+    if(!data.text){ statusEl.textContent = "Couldn't make out any words — try again."; return; }
+    document.getElementById('chatInput').value = data.text;
+    askedByVoice = true;
+    await sendMsg();
+  }catch(e){
+    console.error(e);
+    statusEl.textContent = `Voice error: ${e.message}`;
+  }finally{
+    micBtn.disabled = false; micBtn.classList.remove('busy');
+  }
+}
+
+// Press-and-hold: recording runs only while the button is held down, and releasing it sends
+// the message. Pointer events cover mouse, touch and pen in one listener.
+micBtn.addEventListener('pointerdown', e=>{
+  e.preventDefault();
+  micBtn.setPointerCapture && micBtn.setPointerCapture(e.pointerId);
+  startRecording();
+});
+['pointerup','pointercancel','pointerleave'].forEach(evt=>
+  micBtn.addEventListener(evt, ()=>{ if(recording) stopRecording(); })
+);
+micBtn.addEventListener('contextmenu', e=>e.preventDefault());   // avoid long-press menus on mobile
+
+// Text-to-speech
+// 1) Preferred: Groq voice via the backend (/api/speak) — works on every browser/OS.
+// 2) Fallback: the browser's built-in speechSynthesis (needs installed voices).
+// A token guards against a stale chain resuming after a stop/cancel.
+let speakToken = 0;
+let currentAudio = null;
+let speakingNow = false;
+
+function stopSpeaking(){
+  speakToken++;
+  speakingNow = false;
+  if(currentAudio){ try{ currentAudio.pause(); }catch{} currentAudio = null; }
+  if('speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
+function splitSentences(text, max=190){
+  const clean = text.replace(/[*_`#>]/g,'').replace(/\s+/g,' ').trim();
+  const sentences = (clean.match(/[^.!?]+[.!?]*/g) || [clean]).map(p=>p.trim()).filter(Boolean);
+  const out = [];
+  for(const s of sentences){
+    if(s.length <= max){ out.push(s); continue; }
+    // very long sentence: break at commas / spaces
+    let rest = s;
+    while(rest.length > max){
+      let cut = rest.lastIndexOf(', ', max); if(cut < 40) cut = rest.lastIndexOf(' ', max); if(cut < 1) cut = max;
+      out.push(rest.slice(0, cut + 1).trim()); rest = rest.slice(cut + 1).trim();
+    }
+    if(rest) out.push(rest);
+  }
+  return out;
+}
+
+function playBlob(blob, myToken){
+  return new Promise((resolve, reject)=>{
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    currentAudio = audio;
+    const done = ()=>{ URL.revokeObjectURL(url); if(currentAudio === audio) currentAudio = null; };
+    audio.onended = ()=>{ done(); resolve(); };
+    audio.onerror = ()=>{ done(); reject(new Error('Audio playback failed')); };
+    audio.play().catch(err=>{ done(); reject(err); });
+  });
+}
+
+async function fetchSpeech(text){
+  const res = await fetch(API_BASE + '/api/speak', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})
+  });
+  if(!res.ok){
+    const e = await res.json().catch(()=>({}));
+    throw new Error(e.error || `Speech request failed (${res.status})`);
+  }
+  return res.blob();
+}
+
+// Server voice: fetch chunk N+1 while chunk N plays, so there are no gaps.
+async function speakViaServer(parts, myToken){
+  let next = fetchSpeech(parts[0]);
+  for(let i = 0; i < parts.length; i++){
+    const blob = await next;
+    if(myToken !== speakToken) return;
+    if(i + 1 < parts.length) next = fetchSpeech(parts[i + 1]);
+    next.catch(()=>{});                              // avoid unhandled rejection warnings
+    await playBlob(blob, myToken);
+    if(myToken !== speakToken) return;
+  }
+}
+
+function pickVoice(){
+  const vs = window.speechSynthesis.getVoices();
+  return vs.find(v=>/^en/i.test(v.lang) && /natural|neural|google/i.test(v.name)) || vs.find(v=>/^en/i.test(v.lang)) || vs[0] || null;
+}
+
+// Browser voice fallback. Resolves true if something was actually spoken.
+function speakViaBrowser(parts, myToken){
+  return new Promise(resolve=>{
+    if(!('speechSynthesis' in window)) return resolve(false);
+    const synth = window.speechSynthesis;
+    let i = 0, spokeAny = false;
+    const begin = ()=>{
+      if(myToken !== speakToken) return resolve(true);
+      const v = pickVoice();
+      if(!v && synth.getVoices().length === 0) return resolve(false);   // no voices installed
+      const next = ()=>{
+        if(myToken !== speakToken) return resolve(true);
+        if(i >= parts.length) return resolve(spokeAny);
+        const u = new SpeechSynthesisUtterance(parts[i++]);
+        if(v){ u.voice = v; u.lang = v.lang; }
+        u.rate = 1.02;
+        u.onstart = ()=>{ spokeAny = true; };
+        u.onend = next;
+        u.onerror = ev=>{
+          if(ev.error === 'canceled' || ev.error === 'interrupted') return resolve(spokeAny);
+          resolve(spokeAny);                          // real failure (e.g. synthesis-failed) — let caller report it
+        };
+        synth.speak(u);
+      };
+      synth.resume();                                 // Chrome can get stuck in a paused state
+      next();
+    };
+    // Chrome drops a speak() issued in the same tick as cancel(); wait a beat. Voices may also load late.
+    setTimeout(()=>{
+      if(synth.getVoices().length) begin();
+      else { synth.onvoiceschanged = ()=>{ synth.onvoiceschanged = null; begin(); }; setTimeout(begin, 800); }
+    }, 80);
+  });
+}
+
+async function speak(text, onDone){
+  stopSpeaking();
+  const myToken = speakToken;
+  speakingNow = true;
+  const parts = splitSentences(text);
+  if(!parts.length){ speakingNow = false; if(onDone) onDone(); return; }
+  let serverErr = '';
+  try{
+    await speakViaServer(parts, myToken);
+    if(myToken === speakToken){ speakingNow = false; if(onDone) onDone(); }
+    return;
+  }catch(e){
+    if(myToken !== speakToken) return;
+    serverErr = e.message || String(e);
+    console.warn('Server voice failed, trying browser voice:', serverErr);
+  }
+  const ok = await speakViaBrowser(parts, myToken);
+  if(myToken !== speakToken) return;
+  if(!ok){
+    statusEl.textContent = `Couldn't play audio. ${serverErr}` +
+      (serverErr.includes('terms') ? ' (Accept the Orpheus model terms in the Groq console.)' : '') +
+      ' Your browser also has no built-in voices installed.';
+  }
+  speakingNow = false;
+  if(onDone) onDone();
+}
+if('speechSynthesis' in window) window.speechSynthesis.getVoices();
+
+// ---------------- Speaker button: reads the latest Sema AI reply aloud on click ----------------
+const speakBtn = document.getElementById('chatSpeak');
+function setSpeakBtnState(active){
+  speakBtn.classList.toggle('active-steady', active);
+  speakBtn.textContent = active ? '⏹' : '🔊';
+  speakBtn.title = active ? 'Stop reading' : 'Read the latest reply aloud';
+}
+speakBtn.addEventListener('click', ()=>{
+  if(speakingNow){
+    stopSpeaking();
+    setSpeakBtnState(false);
+    return;
+  }
+  const turns = ensureChat().turns;
+  const last = [...turns].reverse().find(t => t.role === 'assistant');
+  if(!last){ statusEl.textContent = 'Nothing to read yet.'; return; }
+  statusEl.textContent = '';
+  setSpeakBtnState(true);
+  speak(last.content, ()=> setSpeakBtnState(false));
+});
+
+// ---------------- My location: area briefing + estimated high-waste hotspots ----------------
+const areaLayer = L.layerGroup().addTo(map);       // "my location" pulse marker only
+const hotspotLayer = L.layerGroup().addTo(map);     // estimated high-waste markers — always on, follows the map
+let lastArea = null;
+let hotspotByKey = {};   // dedupe map: "lat,lng" -> hotspot object shown on the map right now
+const locBtn = document.getElementById('locBtn');
+
+function clearArea(){ areaLayer.clearLayers(); }
+function fmtDist(m){ return m < 1000 ? `${m} m` : `${(m/1000).toFixed(1)} km`; }
+function hsLevel(w){
+  if(w >= 0.85) return {label:'Likely high', color:'#F0653C'};
+  if(w >= 0.65) return {label:'Likely elevated', color:'#E8B84B'};
+  return {label:'Moderate', color:'#5FBF8E'};
+}
+
+// Draws (merges in) estimated high-waste markers on the map, wherever they came from —
+// search, "my location", or just panning around.
+function paintHotspots(hotspots){
+  (hotspots||[]).forEach(h=>{
+    const key = `${h.lat.toFixed(5)},${h.lng.toFixed(5)}`;
+    if(hotspotByKey[key]) return;               // already shown
+    const lv = hsLevel(h.weight);
+    const m = L.circleMarker([h.lat,h.lng], {
+      radius: 6 + h.weight*7, color:lv.color, weight:2, dashArray:'3 3', fillColor:lv.color, fillOpacity:0.5
+    }).addTo(hotspotLayer);
+    m.bindTooltip(`${h.name} — ${h.category}`, {direction:'top'});
+    m.on('click', ()=>openHotspot(h));
+    hotspotByKey[key] = h;
+  });
+}
+
+function openHotspot(h){
+  selectPlace({
+    name:h.name, category:h.category, hotspot:true, bbox:null, lat:h.lat, lng:h.lng,
+    display_name: h.category + (h.distance_m!=null ? ` · ${fmtDist(h.distance_m)} away` : '')
+  }, {keepArea: context.kind==='area'});
+}
+
+// Loads estimated hotspots around wherever the map is currently centred, on a short delay
+// after panning/zooming/flying stops, so the "high waste" markers keep up with the view.
+let hotspotSeq = 0, hotspotTimer = null, lastHotspotCenter = null;
+async function loadViewHotspots(){
+  const c = map.getCenter();
+  if(lastHotspotCenter && c.distanceTo(lastHotspotCenter) < 400) return;   // barely moved — skip
+  lastHotspotCenter = c;
+  const seq = ++hotspotSeq;
+  try{
+    const res = await fetch(`${API_BASE}/api/nearby?lat=${c.lat}&lng=${c.lng}`);
+    const data = await res.json().catch(()=>({}));
+    if(seq !== hotspotSeq) return;                                        // a newer request replaced this
+    if(res.ok) paintHotspots(data.hotspots);
+  }catch(e){ console.error('hotspot load failed', e); }
+}
+map.on('moveend', ()=>{ clearTimeout(hotspotTimer); hotspotTimer = setTimeout(loadViewHotspots, 700); });
+
+function areaPlace(a){
+  const out = {
+    name: a.name || 'User location', address: a.display_name || '', lat:a.lat, lng:a.lng,
+    thermal_data_available:false,
+    location_precision: a.approx ? 'approximate (from internet connection)' : 'device location'
+  };
+  if(a.hotspots){
+    out.hotspot_search_radius_m = a.radius;
+    out.estimated_hotspots = a.hotspots.slice(0,8).map(h=>({name:h.name, type:h.category, distance_m:h.distance_m}));
+    if(!a.hotspots.length) out.note = 'No large energy-intensive facilities were found nearby on OpenStreetMap; the area is probably mostly residential or small commercial.';
+  } else if(a.hotspotError){
+    out.note = 'The nearby-facility lookup failed, so no hotspot list is available.';
+  }
+  return out;
+}
+
+function getBrowserPosition(){
+  return new Promise((resolve,reject)=>{
+    if(!navigator.geolocation) return reject({code:0});
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({lat:p.coords.latitude, lng:p.coords.longitude, accuracy:p.coords.accuracy, approx:false}),
+      e => reject(e),
+      {enableHighAccuracy:false, timeout:12000, maximumAge:300000});
+  });
+}
+async function ipPosition(){
+  const res = await fetch(API_BASE + '/api/iplocate');
+  const d = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error("Couldn't determine your location. Allow location access for this page, or search for a place instead.");
+  return {lat:d.lat, lng:d.lng, accuracy:6000, approx:true, name:d.city || '', country:d.country || ''};
+}
+
+async function locateMe(){
+  locBtn.disabled = true; locBtn.textContent = '📍 Locating…';
+  try{
+    let pos;
+    try{ pos = await getBrowserPosition(); }
+    catch(e){
+      if(e && e.code === 1) throw new Error('Location permission was denied. Click the lock icon in the address bar, allow Location for this page, then try again.');
+      pos = await ipPosition();        // GPS/Wi-Fi lookup unavailable → approximate location
+    }
+    await showArea(pos);
+  }catch(e){
+    console.error(e);
+    document.getElementById('chatStatus').textContent = e.message || 'Could not get your location.';
+    alert(e.message || 'Could not get your location.');
+  }finally{
+    locBtn.disabled = false; locBtn.textContent = '📍 My location';
+  }
+}
+
+function drawUserLocation(a){
+  areaLayer.clearLayers();
+  L.circle([a.lat,a.lng], {radius:Math.min(a.accuracy||300, 6000), color:'#3FA9D6', weight:1, fillColor:'#3FA9D6', fillOpacity:0.10}).addTo(areaLayer);
+  L.marker([a.lat,a.lng], {icon:L.divIcon({className:'', html:'<div class="user-dot"></div>', iconSize:[16,16], iconAnchor:[8,8]}), keyboard:false}).addTo(areaLayer);
+}
+
+function drawHotspots(a){
+  drawUserLocation(a);
+  paintHotspots(a.hotspots);
+  const pts = [[a.lat,a.lng], ...a.hotspots.map(h=>[h.lat,h.lng])];
+  if(pts.length > 1) map.flyToBounds(pts, {maxZoom:14, padding:[50,50], duration:0.8});
+  else map.flyTo([a.lat,a.lng], 14, {duration:0.8});
+}
+
+function selectHotspot(i){
+  const a = lastArea, h = a && a.hotspots[i];
+  if(h) openHotspot(h);
+}
+
+function renderArea(a){
+  let hsHtml;
+  if(a.hotspotError){
+    hsHtml = `<div class="place-note">${escapeHtml(a.hotspotError)}</div>`;
+  } else if(!a.hotspots){
+    hsHtml = `<div class="place-note">Scanning for energy-intensive facilities nearby…</div>`;
+  } else if(!a.hotspots.length){
+    hsHtml = `<div class="place-note">No large energy-intensive facilities found within ${fmtDist(a.radius)} — this area is probably mostly residential or small commercial. Ask Sema AI for household energy-saving advice.</div>`;
+  } else {
+    hsHtml = `<div class="hs-list">` + a.hotspots.map((h,i)=>{
+      const lv = hsLevel(h.weight);
+      return `<button class="hs-item" data-i="${i}"><span class="hs-dot" style="background:${lv.color}"></span>
+        <span class="hs-main"><b>${escapeHtml(h.name)}</b><span>${escapeHtml(h.category)} · ${fmtDist(h.distance_m)} away</span></span>
+        <span class="hs-score" style="color:${lv.color}">${lv.label}</span></button>`;
+    }).join('') + `</div>
+    <p class="fine">Estimated from facility types found on OpenStreetMap within ${fmtDist(a.radius)} — these are likely energy-intensive places, not measured thermal readings.</p>`;
+  }
+  const rest = (a.display_name || '').split(',').slice(0,4).join(',');
+  document.getElementById('panel').innerHTML = `
+    <span class="badge" style="background:rgba(63,169,214,.16);color:var(--cool);border-color:rgba(63,169,214,.4)">Your location${a.approx?' · approximate':''}</span>
+    <h2 class="site-name">${escapeHtml(a.name || 'Your location')}</h2>
+    <p class="place-addr">${escapeHtml(rest)}<br><span style="font-family:'JetBrains Mono',monospace">${a.lat.toFixed(4)}, ${a.lng.toFixed(4)}</span></p>
+    ${a.approx ? `<p class="fine" style="margin:-6px 0 12px">Your browser couldn't share a precise position, so this is estimated from your internet connection and may be off by several km.</p>` : ''}
+    <div class="section-title">Sema AI area briefing</div>
+    <div class="place-note" id="areaBrief">${a.briefing ? escapeHtml(a.briefing) : 'Analysing this area…'}</div>
+    <div class="section-title" style="margin-top:18px">High-waste areas nearby</div>
+    ${hsHtml}
+    <button class="chip" id="estHere" style="margin-top:14px">⚡ Estimate power use of the building I'm in</button>
+    <button class="chip" id="viewDemo" style="margin-top:8px">View measured demo sites (New York)</button>` + chipsHtml('area');
+}
+
+async function showArea(pos){
+  const area = { lat:pos.lat, lng:pos.lng, accuracy:pos.accuracy, approx:pos.approx, name:pos.name || '', display_name:pos.name ? `${pos.name}${pos.country?', '+pos.country:''}` : '', hotspots:null };
+  lastArea = area;
+  context = { kind:'area', area };
+  clearPlaceMarker();
+  drawUserLocation(area);
+  map.flyTo([area.lat, area.lng], 14, {duration:0.8});
+  renderArea(area); refreshChat();
+  document.getElementById('chatStatus').textContent = '';
+
+  const stillHere = () => context.kind==='area' && context.area===area;
+
+  const [rev, near] = await Promise.allSettled([
+    fetch(`${API_BASE}/api/reverse?lat=${area.lat}&lng=${area.lng}`).then(r=>r.ok ? r.json() : Promise.reject(new Error('reverse'))),
+    fetch(`${API_BASE}/api/nearby?lat=${area.lat}&lng=${area.lng}`).then(async r=>{
+      const d = await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(d.error || 'Nearby lookup failed.');
+      return d;
+    })
+  ]);
+  if(rev.status==='fulfilled'){
+    area.name = rev.value.name || area.name;
+    area.display_name = rev.value.display_name || area.display_name;
+  }
+  if(near.status==='fulfilled'){ area.hotspots = near.value.hotspots; area.radius = near.value.radius_m; }
+  else { area.hotspotError = near.reason.message || 'Could not load nearby facilities.'; }
+
+  if(stillHere()){
+    renderArea(area); refreshChat();
+    if(area.hotspots) drawHotspots(area);
+  }
+
+  // AI briefing
+  try{
+    const res = await fetch(CHAT_URL, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        question:"Give me a short briefing on this area's energy profile: what kind of area it is, where energy waste is most likely concentrated (refer to the estimated hotspots if there are any), and the top two or three actions that would cut waste here.",
+        history:[], place: areaPlace(area)
+      })
+    });
+    const d = await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(d.error || `Request failed (${res.status})`);
+    area.briefing = d.answer;
+    ensureChat({kind:'area', area}).turns.push({role:'assistant', content:d.answer});
+  }catch(e){
+    console.error(e);
+    area.briefing = `Couldn't generate the briefing: ${e.message}`;
+  }
+  if(stillHere()){
+    const el = document.getElementById('areaBrief');
+    if(el) el.textContent = area.briefing;
+    renderChatLog();
+  }
+}
+
+locBtn.addEventListener('click', locateMe);
+document.getElementById('panel').addEventListener('click', e=>{
+  const hs = e.target.closest('.hs-item');
+  if(hs){ selectHotspot(+hs.dataset.i); return; }
+  if(e.target.closest('#estHere') && lastArea){ pickBuilding({lat:lastArea.lat, lng:lastArea.lng}); return; }
+  if(e.target.closest('#viewDemo')){
+    map.flyToBounds(sites.map(s=>[s.lat,s.lng]), {padding:[60,60], maxZoom:14, duration:0.8}); return;
+  }
+  if(e.target.closest('#backArea') && lastArea){
+    context = {kind:'area', area:lastArea}; clearPlaceMarker();
+    renderArea(lastArea); refreshChat();
+    const pts = [[lastArea.lat,lastArea.lng], ...(lastArea.hotspots||[]).map(h=>[h.lat,h.lng])];
+    map.flyToBounds(pts, {maxZoom:14, padding:[50,50], duration:0.7});
+  }
+});
+
+// ---------------- Power usage estimator ----------------
+// A transparent benchmark model: building footprint (OpenStreetMap) x floors x typical electricity
+// intensity for that kind of building and climate. It is an ESTIMATE, never a meter reading.
+const CLIMATES = {
+  tropical:    { label:'hot, humid',      cool:50, heat:0,   mult:1.15 },
+  subtropical: { label:'warm',            cool:38, heat:18,  mult:1.05 },
+  temperate:   { label:'temperate',       cool:14, heat:55,  mult:1.0  },
+  cold:        { label:'cold',            cool:4,  heat:100, mult:0.95 }
+};
+function climateKey(lat){ const a = Math.abs(lat); return a<15 ? 'tropical' : a<30 ? 'subtropical' : a<48 ? 'temperate' : 'cold'; }
+
+// eui = typical electricity use in kWh per m2 of floor area per year; lf = load factor (average / peak demand)
+const USES = {
+  house:       { label:'House / single home', res:true },
+  apartments:  { label:'Apartment block',     res:true },
+  office:      { label:'Office',              eui:130,  lf:.40, split:[['Cooling',.38],['Lighting',.20],['Equipment & IT',.32],['Other',.10]] },
+  retail:      { label:'Shop / retail',       eui:170,  lf:.45, split:[['Cooling',.30],['Lighting',.35],['Equipment & refrigeration',.25],['Other',.10]] },
+  supermarket: { label:'Supermarket',         eui:380,  lf:.60, split:[['Refrigeration',.42],['Cooling',.15],['Lighting',.23],['Other',.20]] },
+  mall:        { label:'Shopping mall',       eui:280,  lf:.50, split:[['Cooling',.38],['Lighting',.30],['Equipment & lifts',.20],['Other',.12]] },
+  hotel:       { label:'Hotel / guest house', eui:170,  lf:.45, split:[['Cooling',.32],['Water heating & laundry',.15],['Lighting',.15],['Kitchen & equipment',.28],['Other',.10]] },
+  hospital:    { label:'Hospital',            eui:260,  lf:.70, split:[['Cooling',.28],['Lighting',.12],['Medical & IT equipment',.30],['Ventilation & pumps',.20],['Other',.10]] },
+  clinic:      { label:'Clinic / pharmacy',   eui:120,  lf:.40, split:[['Cooling',.35],['Lighting',.18],['Medical & IT equipment',.35],['Other',.12]] },
+  school:      { label:'School',              eui:55,   lf:.25, split:[['Cooling',.25],['Lighting',.30],['Equipment & IT',.30],['Other',.15]] },
+  university:  { label:'University / college',eui:110,  lf:.40, split:[['Cooling',.33],['Lighting',.22],['Labs, IT & equipment',.35],['Other',.10]] },
+  restaurant:  { label:'Restaurant / café',   eui:380,  lf:.45, split:[['Cooling',.20],['Lighting',.10],['Kitchen & refrigeration',.60],['Other',.10]] },
+  warehouse:   { label:'Warehouse',           eui:35,   lf:.35, split:[['Lighting',.45],['Cooling',.10],['Equipment & charging',.30],['Other',.15]] },
+  factory:     { label:'Factory / industrial',eui:220,  lf:.60, split:[['Motors & process',.62],['Cooling & ventilation',.13],['Lighting',.08],['Compressed air & other',.17]] },
+  data_center: { label:'Data centre',         eui:1800, lf:.90, split:[['IT equipment',.58],['Cooling',.35],['Power losses & lighting',.07]] },
+  worship:     { label:'Place of worship',    eui:25,   lf:.15, split:[['Lighting',.30],['Cooling',.30],['Sound & equipment',.20],['Other',.20]] },
+  commercial:  { label:'Other commercial',    eui:120,  lf:.40, split:[['Cooling',.35],['Lighting',.22],['Equipment',.33],['Other',.10]] },
+  outbuilding: { label:'Shed / garage / small outbuilding', eui:10, lf:.15, split:[['Lighting',.4],['Equipment',.6]] }
+};
+const DEF_LEVELS = { house:1, apartments:4, office:3, retail:1, supermarket:1, mall:2, hotel:4, hospital:4, clinic:2, school:2, university:3, restaurant:1, warehouse:1, factory:1, data_center:2, worship:1, commercial:2, outbuilding:1 };
+const RES_USAGE = { low:{label:'Low — few appliances, careful use', mult:.55}, typical:{label:'Typical', mult:1}, high:{label:'High — many appliances, heavy use', mult:1.7} };
+const BIZ_USAGE = { low:{label:'Light — short hours, low activity', mult:.7}, typical:{label:'Typical hours & activity', mult:1}, high:{label:'Heavy — long hours, high activity', mult:1.4} };
+const COOLING_OPTS = { none:{label:'None (fans only)', share:.10}, some:{label:'A few rooms', share:.35}, most:{label:'Most rooms', share:.85} };
+
+// Rough defaults only — [US$ per kWh, kg CO2 per kWh]. Users are told to replace them with their own bill.
+const GRID = {
+  'kenya':[0.19,0.10], 'south africa':[0.13,0.90], 'nigeria':[0.07,0.40], 'india':[0.09,0.71], 'china':[0.09,0.55],
+  'united states':[0.17,0.37], 'united kingdom':[0.33,0.20], 'germany':[0.38,0.36], 'france':[0.27,0.05]
+};
+function gridFor(country){
+  const hit = GRID[String(country||'').trim().toLowerCase()];
+  return hit ? {tariff:hit[0], co2:hit[1], label:`typical for ${country}`} : {tariff:0.15, co2:0.45, label:'global average'};
+}
+
+const autoUnits = gfa => Math.max(1, Math.round(gfa/65));
+const autoOcc = (gfa, units) => units * Math.min(5, Math.max(1, Math.round((gfa/units)/28)));
+
+// Two significant digits, so the numbers don't pretend to be more precise than they are.
+function sig(n){
+  if(!isFinite(n) || n === 0) return '0';
+  const m = Math.pow(10, Math.floor(Math.log10(Math.abs(n))) - 1);
+  const v = Math.round(n/m)*m;
+  return v.toLocaleString('en-US', {maximumFractionDigits: v < 1 ? 2 : v < 10 ? 1 : 0});
+}
+
+function computePower(inp, cl){
+  const u = USES[inp.use], gfa = parseFloat(inp.gfa);
+  if(!u || !(gfa > 0)) return null;
+  const parts = [], how = [];
+  let units = 1, occ = null, lf;
+  if(u.res){
+    units = inp.use === 'apartments' ? (parseInt(inp.units) > 0 ? parseInt(inp.units) : autoUnits(gfa)) : 1;
+    occ = parseInt(inp.occupants) > 0 ? parseInt(inp.occupants) : autoOcc(gfa, units);
+    const um = RES_USAGE[inp.usage].mult, share = COOLING_OPTS[inp.cooling].share;
+    parts.push(['Lighting & appliances', (units*500 + 420*occ) * um]);
+    how.push(`Lighting, fridge, TV, cooking and gadgets: roughly 500 kWh per home plus 420 kWh per person per year, scaled by the usage level (${units} home${units>1?'s':''}, ${occ} people).`);
+    parts.push(['Cooling & fans', gfa * cl.cool * share]);
+    how.push(`Cooling: about ${cl.cool} kWh per m² per year for a fully air-conditioned home in a ${cl.label} climate, scaled to the share of rooms you cool.`);
+    if(inp.elecHeat && cl.heat > 0){ parts.push(['Space heating', gfa * cl.heat]); how.push(`Electric heating: about ${cl.heat} kWh per m² per year for a ${cl.label} climate.`); }
+    if(inp.elecWater){ parts.push(['Water heating', occ * 450]); how.push('Electric water heater: about 450 kWh per person per year.'); }
+    if(inp.use === 'apartments'){ parts.push(['Lifts & common areas', gfa * 8]); how.push('Lifts, corridor lighting and pumps: about 8 kWh per m² per year.'); }
+    lf = inp.use === 'apartments' ? .30 : .20;
+  } else {
+    const um = BIZ_USAGE[inp.usage].mult, total = gfa * u.eui * cl.mult * um;
+    u.split.forEach(([l,f]) => parts.push([l, total*f]));
+    how.push(`${u.label}: typical electricity use is about ${u.eui} kWh per m² per year, adjusted ×${cl.mult} for a ${cl.label} climate and ×${um} for the usage level, then split by typical end uses.`);
+    lf = u.lf;
+  }
+  const annual = parts.reduce((s,p) => s + p[1], 0);
+  return { gfa, units, occ, annual, lf, how, eui: annual/gfa, peakKw: annual/8760/lf,
+           parts: parts.map(([label,kwh]) => ({label, kwh, pct: kwh/annual})).sort((a,b) => b.kwh - a.kwh) };
+}
+
+function countryOf(p){
+  if(p.country) return p.country;
+  const segs = String(p.display_name||'').split(',').map(s => s.trim()).filter(Boolean);
+  return segs.length > 1 ? segs[segs.length-1] : '';
+}
+
+const HINT_BY_CATEGORY = { 'Power plant':'factory', 'Data centre':'data_center', 'Factory / works':'factory', 'Wastewater / water plant':'factory',
+  'Industrial zone':'factory', 'Shopping mall':'mall', 'Hospital':'hospital', 'Warehouse / cold storage':'warehouse',
+  'University campus':'university', 'Large commercial building':'office' };
+const HINT_BY_SITE_TYPE = { 'Industrial facility':'factory', 'Commercial / logistics':'warehouse', 'Residential — modeled estimate':'apartments' };
+
+function drawBuilding(polygon){
+  bldgLayer.clearLayers();
+  if(polygon && polygon.length > 2) L.polygon(polygon, {color:'#F0B44B', weight:2, fillColor:'#F0B44B', fillOpacity:.28, interactive:false}).addTo(bldgLayer);
+}
+
+let estToken = 0;
+function mountEstimator(box, opts){
+  if(!box) return;
+  const token = ++estToken;
+  const cl = CLIMATES[climateKey(opts.lat)];
+  const st = {
+    detect:null, loading:true, error:'', touched:new Set(), hintApplied:false,
+    inp:{ use: opts.hintUse || 'house', gfa:'', levels:'', units:'', occupants:'', cooling: Math.abs(opts.lat) < 35 ? 'some' : 'none',
+          elecHeat:false, elecWater:false, usage:'typical', tariff:'', bill:'' }
+  };
+  const alive = () => token === estToken && document.body.contains(box);
+
+  function statusHtml(){
+    const d = st.detect;
+    if(st.loading) return `<div class="est-status">Looking up the building on OpenStreetMap…</div>`;
+    if(st.error) return `<div class="est-status">Couldn't look up the building (${escapeHtml(st.error)}). You can still enter its details below.</div>`;
+    if(!d || !d.found) return `<div class="est-status">No building outline found at this exact spot. Enter the floor area yourself below — or zoom in and click right on a building.</div>`;
+    const near = d.contains_point ? '' : ` Nearest building, ${d.distance_m} m from the point — click directly on the building if this isn't the right one.`;
+    return `<div class="est-status"><b>Building found</b>${d.name ? ' — '+escapeHtml(d.name) : ''} · footprint ≈ ${d.footprint_m2.toLocaleString('en-US')} m² · ${d.levels} floor${d.levels>1?'s':''} (${escapeHtml(d.levels_source)}) · ${escapeHtml(USES[d.use] ? USES[d.use].label : d.use)} (${escapeHtml(d.use_source)}).${near}</div>`;
+  }
+
+  function formHtml(){
+    const i = st.inp, u = USES[i.use], res = !!u.res, usageSet = res ? RES_USAGE : BIZ_USAGE;
+    const opt = (map, cur) => Object.entries(map).map(([k,v]) => `<option value="${k}" ${k===cur?'selected':''}>${escapeHtml(v.label)}</option>`).join('');
+    return `<div class="est-form">
+      <label class="est-f wide">Building type<select data-f="use">${Object.entries(USES).map(([k,v]) => `<option value="${k}" ${k===i.use?'selected':''}>${escapeHtml(v.label)}</option>`).join('')}</select></label>
+      <label class="est-f">Total floor area (m²)<input type="number" min="1" step="1" data-f="gfa" value="${escapeHtml(i.gfa)}" placeholder="e.g. 120"></label>
+      <label class="est-f">Floors<input type="number" min="1" max="120" step="1" data-f="levels" value="${escapeHtml(i.levels)}" placeholder="1"></label>
+      ${i.use==='apartments' ? `<label class="est-f">Flats / units<input type="number" min="1" step="1" data-f="units" value="${escapeHtml(i.units)}" placeholder="auto"></label>` : ''}
+      ${res ? `<label class="est-f">People living there<input type="number" min="1" step="1" data-f="occupants" value="${escapeHtml(i.occupants)}" placeholder="auto"></label>
+               <label class="est-f">Air-conditioning<select data-f="cooling">${opt(COOLING_OPTS, i.cooling)}</select></label>` : ''}
+      <label class="est-f ${res && i.use!=='apartments' ? '' : 'wide'}">${res ? 'Household usage' : 'Operating level'}<select data-f="usage">${opt(usageSet, i.usage)}</select></label>
+      ${res && cl.heat > 0 ? `<label class="est-f chk"><input type="checkbox" data-f="elecHeat" ${i.elecHeat?'checked':''}>Electric heating</label>` : ''}
+      ${res ? `<label class="est-f chk"><input type="checkbox" data-f="elecWater" ${i.elecWater?'checked':''}>Electric water heater</label>` : ''}
+      <label class="est-f">Electricity price (US$/kWh)<input type="number" min="0" step="0.01" data-f="tariff" value="${escapeHtml(i.tariff)}" placeholder="0.15"></label>
+      <label class="est-f">Your real bill (kWh/month)<input type="number" min="0" step="1" data-f="bill" value="${escapeHtml(i.bill)}" placeholder="optional"></label>
+    </div>`;
+  }
+
+  function renderAll(){
+    box.innerHTML = statusHtml() + formHtml() + `<div class="est-result"></div>`;
+    renderResult();
+  }
+
+  function assumptions(){
+    const a = [], t = st.touched, d = st.detect, i = st.inp, u = USES[i.use];
+    if(!t.has('use')){
+      if(!d || !d.found) a.push('building type assumed');
+      else if(d.use_source === 'guessed from building size' && !st.hintApplied) a.push('building type guessed from its size');
+    }
+    if(!t.has('gfa') && !t.has('levels') && d && d.found && d.levels_source === 'assumed') a.push(`number of floors assumed (${i.levels})`);
+    if(u.res){
+      if(!t.has('occupants')) a.push('number of residents estimated from floor area');
+      if(!t.has('cooling')) a.push('air-conditioning level assumed');
+    } else if(!t.has('usage')) a.push('operating hours and activity assumed typical');
+    return a;
+  }
+
+  function renderResult(){
+    const out = box.querySelector('.est-result'); if(!out) return;
+    const res = computePower(st.inp, cl);
+    if(!res){
+      out.innerHTML = `<div class="place-note">Enter the floor area (m²) to see a power-use estimate.</div>`;
+      opts.target.estimate = null; return;
+    }
+    const as = assumptions(), r = Math.min(.55, .2 + .08*as.length);
+    const conf = as.length <= 1 ? 'higher' : as.length === 2 ? 'medium' : 'low';
+    const g = gridFor(opts.getCountry ? opts.getCountry() : '');
+    const userTariff = parseFloat(st.inp.tariff);
+    const tariff = userTariff > 0 ? userTariff : g.tariff;
+    const monthly = res.annual/12, daily = res.annual/365, lo = monthly*(1-r), hi = monthly*(1+r);
+    const co2 = res.annual * g.co2 / 1000;
+    const bill = parseFloat(st.inp.bill);
+
+    // keep the "auto" placeholders in step with the numbers
+    const ph = (f, v) => { const el = box.querySelector(`[data-f="${f}"]`); if(el && !el.value) el.placeholder = v; };
+    ph('tariff', g.tariff.toFixed(2)); if(res.occ) ph('occupants', 'auto: ' + res.occ); if(st.inp.use === 'apartments') ph('units', 'auto: ' + res.units);
+
+    let billHtml = '';
+    if(bill > 0){
+      const diff = bill/monthly - 1, pct = Math.round(Math.abs(diff)*100);
+      if(diff > .25) billHtml = `<div class="est-bill up">Your real usage (${sig(bill)} kWh/month) is about <b>${pct}% above</b> what is typical for this building — a sign there may be avoidable waste, such as old cooling equipment, standby loads or long running hours.</div>`;
+      else if(diff < -.25) billHtml = `<div class="est-bill down">Your real usage (${sig(bill)} kWh/month) is about <b>${pct}% below</b> what is typical for this building — it looks efficient or lightly used.</div>`;
+      else billHtml = `<div class="est-bill">Your real usage (${sig(bill)} kWh/month) is <b>close to typical</b> for this kind of building.</div>`;
+    }
+
+    const yearTxt = res.annual >= 10000 ? `${sig(res.annual/1000)} <small>MWh/yr</small>` : `${sig(res.annual)} <small>kWh/yr</small>`;
+    const how = [...res.how,
+      `Floor area ${Math.round(res.gfa).toLocaleString('en-US')} m² ${st.detect && st.detect.found && !st.touched.has('gfa') ? '(building footprint × floors)' : '(as entered)'}.`,
+      `Peak demand = average load ÷ a typical load factor of ${res.lf}.`,
+      `Price ${tariff.toFixed(2)} US$/kWh ${userTariff > 0 ? '(your figure)' : '('+g.label+', approximate)'}; grid CO₂ ${g.co2} kg/kWh (${g.label}, approximate).`,
+      `Range ±${Math.round(r*100)}% because of what was assumed${as.length ? ': ' + as.join('; ') : ' (very little — you supplied the details)'}.`];
+
+    out.innerHTML = `
+      <div class="est-hero">
+        <div class="est-big">≈ ${sig(monthly)}<small>kWh per month</small></div>
+        <div class="est-range">likely ${sig(lo)}–${sig(hi)} kWh/month <span class="est-conf ${conf}">${conf} confidence</span></div>
+      </div>
+      <div class="est-stats">
+        <div class="stat"><div class="stat-label">Per day</div><div class="stat-val">${sig(daily)} <small>kWh</small></div></div>
+        <div class="stat"><div class="stat-label">Per year</div><div class="stat-val">${yearTxt}</div></div>
+        <div class="stat"><div class="stat-label">Peak demand</div><div class="stat-val">≈ ${sig(res.peakKw)} <small>kW</small></div></div>
+        <div class="stat"><div class="stat-label">Intensity</div><div class="stat-val">${sig(res.eui)} <small>kWh/m²/yr</small></div></div>
+        <div class="stat"><div class="stat-label">Est. bill</div><div class="stat-val">$${sig(monthly*tariff)} <small>/month</small></div></div>
+        <div class="stat"><div class="stat-label">Carbon</div><div class="stat-val">${sig(co2)} <small>t CO₂/yr</small></div></div>
+      </div>
+      ${billHtml}
+      <div class="section-title">Where the electricity goes</div>
+      ${res.parts.map(p => `<div class="est-row"><div class="t">${escapeHtml(p.label)}<span>${sig(p.kwh)} kWh/yr · ${Math.round(p.pct*100)}%</span></div><div class="bar"><i style="width:${Math.max(2, p.pct*100).toFixed(0)}%"></i></div></div>`).join('')}
+      <details class="est-how"><summary>How this is estimated</summary><ul>${how.map(h => `<li>${escapeHtml(h)}</li>`).join('')}</ul></details>
+      <p class="fine">Modelled estimate from the building's size, type and typical benchmarks — not a meter reading. Enter your real bill above to compare against it.</p>`;
+
+    const breakdown = {}; res.parts.forEach(p => breakdown[p.label] = Math.round(p.kwh));
+    opts.target.estimate = {
+      note: 'MODELLED estimate from building footprint, type and typical benchmarks — not a meter reading',
+      building_type: USES[st.inp.use].label,
+      floor_area_m2: Math.round(res.gfa),
+      floors: parseInt(st.inp.levels) || null,
+      flats: st.inp.use === 'apartments' ? res.units : undefined,
+      residents: res.occ || undefined,
+      climate: cl.label,
+      electricity_kwh_per_month: { likely: Math.round(monthly), low: Math.round(lo), high: Math.round(hi) },
+      kwh_per_day: Math.round(daily), kwh_per_year: Math.round(res.annual),
+      peak_demand_kw: +res.peakKw.toFixed(1),
+      intensity_kwh_per_m2_per_year: Math.round(res.eui),
+      estimated_monthly_cost_usd: Math.round(monthly*tariff), price_usd_per_kwh: +tariff.toFixed(2),
+      co2_tonnes_per_year: +co2.toFixed(2),
+      breakdown_kwh_per_year: breakdown,
+      confidence: conf, assumptions: as,
+      user_reported_kwh_per_month: bill > 0 ? bill : undefined
+    };
+  }
+
+  function onEdit(e){
+    const el = e.target.closest('[data-f]'); if(!el) return;
+    const f = el.dataset.f, v = el.type === 'checkbox' ? el.checked : el.value, i = st.inp, d = st.detect;
+    st.touched.add(f); i[f] = v;
+    if(f === 'use'){
+      st.hintApplied = false;
+      if(d && d.found && d.levels_source === 'assumed' && !st.touched.has('levels')){
+        i.levels = DEF_LEVELS[v] || 1;
+        if(!st.touched.has('gfa')) i.gfa = d.footprint_m2 * i.levels;
+      }
+      renderAll(); return;
+    }
+    if(f === 'levels' && d && d.found && !st.touched.has('gfa')){
+      i.gfa = Math.round(d.footprint_m2 * Math.max(1, parseInt(v) || 1));
+      const g = box.querySelector('[data-f="gfa"]'); if(g) g.value = i.gfa;
+    }
+    renderResult();
+  }
+  box.addEventListener('input', onEdit);
+  box.addEventListener('change', onEdit);
+  box.__refresh = renderResult;     // lets the caller re-run the maths (e.g. once the country is known)
+
+  renderAll();   // shows the "looking up…" state straight away
+  bldgLayer.clearLayers();
+  fetch(`${API_BASE}/api/building?lat=${opts.lat}&lng=${opts.lng}`)
+    .then(async r => { const d = await r.json().catch(() => ({})); if(!r.ok) throw new Error(d.error || `Request failed (${r.status})`); return d; })
+    .then(d => {
+      if(!alive()) return;
+      st.detect = d; st.loading = false;
+      if(d.found){
+        const i = st.inp;
+        if(d.use_source === 'guessed from building size' && opts.hintUse){ i.use = opts.hintUse; st.hintApplied = true; }
+        else i.use = d.use;
+        i.levels = (d.levels_source === 'assumed' && DEF_LEVELS[i.use]) ? DEF_LEVELS[i.use] : d.levels;
+        i.gfa = d.footprint_m2 * i.levels;
+        if(d.flats && i.use === 'apartments') i.units = d.flats;
+        drawBuilding(d.polygon);
+      }
+      renderAll();
+    })
+    .catch(err => { if(!alive()) return; st.loading = false; st.error = err.message; renderAll(); });
+}
+
+// Click any building on the map to estimate its power use.
+async function pickBuilding(latlng){
+  const p = { name:'Selected building', display_name:'Point you clicked on the map', lat:latlng.lat, lng:latlng.lng, bbox:null, clicked:true, fromArea: context.kind === 'area' };
+  selectPlace(p, { noFly:true, keepArea: p.fromArea });
+  const cs = ensureChat();                                   // a revisited spot may have an empty chat — never leave it on "Analysing…"
+  if(!cs.turns.length){ cs.turns.push({role:'assistant', content:CLICK_SEED}); renderChatLog(); }
+  try{
+    const r = await fetch(`${API_BASE}/api/reverse?lat=${p.lat}&lng=${p.lng}&zoom=18`);
+    if(!r.ok) return;
+    const d = await r.json();
+    if(context.kind !== 'place' || context.place !== p) return;
+    p.country = d.country || '';
+    p.display_name = d.display_name || p.display_name;
+    const nm = d.place_name || [d.house_number, d.road].filter(Boolean).join(' ');
+    if(nm) p.name = nm;
+    const nEl = document.getElementById('placeName'); if(nEl) nEl.textContent = p.name;
+    const aEl = document.getElementById('placeAddr');
+    if(aEl) aEl.innerHTML = `${escapeHtml(p.display_name.split(',').slice(1).join(',').trim() || p.display_name)}<br><span style="font-family:'JetBrains Mono',monospace">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</span>`;
+    const box = document.getElementById('estBox'); if(box && box.__refresh) box.__refresh();
+    refreshChat();
+  }catch(e){ console.error('reverse failed', e); }
+}
+map.on('click', e => {
+  const t = e.originalEvent && e.originalEvent.target;
+  if(t && t.closest && t.closest('.leaflet-interactive')) return;   // that was a marker, not empty map
+  pickBuilding(e.latlng);
+});
+
+// ---------------- Init ----------------
+renderHome();
+refreshChat();
+loadViewHotspots();   // show estimated high-waste markers for the starting view immediately
+
+// ---------------- Portfolio view ----------------
+const LV = {
+  critical:{label:'CRITICAL', color:'#F0653C', rank:0},
+  cold:{label:'HIGH COLD', color:'#3FA9D6', rank:1},
+  elevated:{label:'ELEVATED', color:'#E8B84B', rank:2},
+  nominal:{label:'NOMINAL', color:'#5FBF8E', rank:3}
+};
+const FLEET = [
+  {n:'Apex BioChemical – Plant 4', loc:'Baton Rouge, LA', lat:30.4515,lng:-91.1871, t:'Chemical Mfg', fp:142, d:9.4, drv:'Boiler exfiltration', w:148, c:482, lv:'critical'},
+  {n:'Titan Foundry & Metalworks', loc:'Cleveland, OH', lat:41.4993,lng:-81.6944, t:'Heavy Industrial', fp:380, d:11.2, drv:'Furnace hall roof', w:310, c:1120, lv:'critical'},
+  {n:'Horizon Logistics Hub West', loc:'Reno, NV', lat:39.5296,lng:-119.8138, t:'Distribution Center', fp:620, d:5.3, drv:'Skylight insulation', w:92, c:310, lv:'elevated'},
+  {n:'Pacific Cold Chain Facility 2', loc:'Fresno, CA', lat:36.7468,lng:-119.7726, t:'Cold Storage', fp:95, d:-7.8, drv:'Thermal cold sink', w:115, c:390, lv:'cold'},
+  {n:'Metro Civic Center & Courts', loc:'Denver, CO', lat:39.7392,lng:-104.9903, t:'Municipal / Office', fp:210, d:2.1, drv:'Nominal retention', w:24, c:78, lv:'nominal'},
+  {n:'Gulf Coast Petrochem Terminal', loc:'Houston, TX', lat:29.7604,lng:-95.3698, t:'Chemical Mfg', fp:510, d:10.1, drv:'Flare header piping', w:274, c:890, lv:'critical'},
+  {n:'Great Lakes Steel Mill', loc:'Gary, IN', lat:41.5934,lng:-87.3464, t:'Heavy Industrial', fp:720, d:12.6, drv:'Reheat furnace stack', w:356, c:1310, lv:'critical'},
+  {n:'Cascade Freight Depot', loc:'Portland, OR', lat:45.5152,lng:-122.6784, t:'Distribution Center', fp:340, d:4.8, drv:'Dock door gaps', w:61, c:205, lv:'elevated'},
+  {n:'Harbor Frozen Foods', loc:'Long Beach, CA', lat:33.7701,lng:-118.1937, t:'Cold Storage', fp:180, d:-6.9, drv:'Evaporator coil icing', w:98, c:330, lv:'cold'},
+  {n:'Lakeshore Data Hall', loc:'Chicago, IL', lat:41.8781,lng:-87.6298, t:'Data Center', fp:260, d:6.2, drv:'CRAC exhaust recirculation', w:133, c:420, lv:'elevated'},
+  {n:'Austin Municipal Annex', loc:'Austin, TX', lat:30.2672,lng:-97.7431, t:'Municipal / Office', fp:90, d:1.8, drv:'Nominal retention', w:14, c:42, lv:'nominal'}
+];
+const REGIONS = [
+  ['US Gulf Coast (Chemical Corridor)','6 Critical // 18 Hotspots',[6,5,3,4]],
+  ['Midwest Industrial Basin','5 Critical // 12 Hotspots',[5,4,2,5]],
+  ['Western Logistics Corridor','2 Critical // 8 Elevated',[2,4,1,7]],
+  ['Pacific Cold Storage & Ports','1 Critical // 4 Cold Leaks',[1,1,4,6]]
+];
+const pf = {page:1, per:5, sort:'rank', dir:1};
+const fmtK = k => k >= 1000 ? `$${(k/1000).toFixed(2)}M` : `$${k}k`;
+
+function pfRows(){
+  const t = document.getElementById('fType').value, sv = document.getElementById('fSev').value;
+  const q = document.getElementById('fQ').value.trim().toLowerCase();
+  let r = FLEET.filter(f => (!t || f.t === t) && (!sv || f.lv === sv) && (!q || `${f.n} ${f.loc} ${f.t}`.toLowerCase().includes(q)));
+  const key = {delta:f=>-Math.abs(f.d), waste:f=>-f.w, rank:f=>LV[f.lv].rank*1000 - Math.abs(f.d)}[pf.sort];
+  return r.sort((a,b)=> (key(a)-key(b)) * pf.dir);
+}
+function renderFleet(){
+  const rows = pfRows(), pages = Math.max(1, Math.ceil(rows.length / pf.per));
+  pf.page = Math.min(pf.page, pages);
+  const slice = rows.slice((pf.page-1)*pf.per, pf.page*pf.per);
+  document.getElementById('fleetBody').innerHTML = slice.map(f => {
+    const L = LV[f.lv], i = FLEET.indexOf(f), arrow = f.d < 0 ? '▾' : (f.lv==='nominal' ? '✓' : '▴');
+    return `<tr class="row" data-i="${i}">
+      <td class="fac"><b><i style="background:${L.color}"></i>${escapeHtml(f.n)}</b><span>${escapeHtml(f.loc)} // ${Math.abs(f.lat).toFixed(2)}°${f.lat<0?'S':'N'}, ${Math.abs(f.lng).toFixed(2)}°${f.lng<0?'W':'E'}</span></td>
+      <td><span class="tag">${escapeHtml(f.t)}</span></td>
+      <td class="mono" style="font-size:12px">${f.fp}k sq ft</td>
+      <td class="dl" style="color:${L.color}">${arrow} ${f.d>0?'+':''}${f.d.toFixed(1)}°C<small>${escapeHtml(f.drv)}</small></td>
+      <td class="dl">$${f.w}k/yr<small>${f.c.toLocaleString()} tCO2e / yr</small></td>
+      <td><span class="urg" style="color:${L.color};border-color:${L.color}55;background:${L.color}18">● ${L.label}</span></td></tr>`;
+  }).join('') || `<tr><td colspan="6" class="search-empty">No facilities match these filters.</td></tr>`;
+  document.getElementById('pgInfo').textContent = `SHOWING ${slice.length} OF ${rows.length === FLEET.length ? 42 : rows.length} MONITORED ASSETS`;
+  document.getElementById('pgBtns').innerHTML = Array.from({length:pages},(_,k)=>`<button class="${k+1===pf.page?'on':''}" data-p="${k+1}">${k+1}</button>`).join('');
+}
+function renderRegions(){
+  const cols = [LV.critical.color, LV.elevated.color, LV.cold.color, LV.nominal.color];
+  document.getElementById('regions').innerHTML = REGIONS.map(([n,sub,seg]) =>
+    `<div class="reg"><div class="t"><b style="font-weight:500">${n}</b><span>${sub}</span></div><div class="bar">${seg.map((v,i)=>`<div style="flex:${v};background:${cols[i]}"></div>`).join('')}</div></div>`).join('')
+    + `<div class="lgd"><span><i style="background:${cols[0]}"></i>Critical (&gt;8°C)</span><span><i style="background:${cols[1]}"></i>Elevated</span><span><i style="background:${cols[2]}"></i>Cold leaks</span><span><i style="background:${cols[3]}"></i>Nominal</span></div>`;
+}
+function renderTrend(){
+  const v = [1.7,1.75,1.82,1.8,1.95,2.05,2.0,2.2,2.35,2.5,2.62,2.84], W=300, H=110, mx=3, mn=1.4;
+  const pts = v.map((y,i)=>[8 + i*(W-16)/(v.length-1), H-10 - (y-mn)/(mx-mn)*(H-24)]);
+  const line = pts.map(p=>p.join(',')).join(' ');
+  document.getElementById('trend').innerHTML =
+    `<polygon points="${pts[0][0]},${H-10} ${line} ${pts.at(-1)[0]},${H-10}" fill="rgba(240,101,60,.18)"/>
+     <polyline points="${line}" fill="none" stroke="#F0653C" stroke-width="2"/>
+     <circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3.5" fill="#3FA9D6"/>`;
+}
+function showView(v){
+  document.body.classList.toggle('pf', v === 'portfolio');
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  if(v === 'map') setTimeout(()=>map.invalidateSize(), 50);
+}
+function openFacility(f){
+  showView('map');
+  selectPlace({name:f.n, display_name:`${f.n}, ${f.loc}`, lat:f.lat, lng:f.lng, thermal_data_available:false,
+    note:`Portfolio sample record: ${f.t}, ${f.fp}k sq ft, max thermal delta ${f.d}°C (${f.drv}), est. waste $${f.w}k/yr. Demo data, not a live measurement.`});
+}
+(function initPortfolio(){
+  const ts = [...new Set(FLEET.map(f=>f.t))].sort();
+  document.getElementById('fType').innerHTML += ts.map(t=>`<option>${t}</option>`).join('');
+  renderFleet(); renderRegions(); renderTrend();
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', ()=>showView(b.dataset.view)));
+  ['fType','fSev','fQ'].forEach(id => document.getElementById(id).addEventListener('input', ()=>{ pf.page=1; renderFleet(); }));
+  document.getElementById('fleetBody').addEventListener('click', e => { const tr = e.target.closest('tr.row'); if(tr) openFacility(FLEET[+tr.dataset.i]); });
+  document.getElementById('pgBtns').addEventListener('click', e => { const p = e.target.dataset.p; if(p){ pf.page = +p; renderFleet(); } });
+  document.querySelectorAll('.fleet th.s').forEach(th => th.addEventListener('click', ()=>{
+    pf.dir = pf.sort === th.dataset.k ? -pf.dir : 1; pf.sort = th.dataset.k; renderFleet(); }));
+  document.getElementById('pfAdd').addEventListener('click', ()=>{ showView('map'); document.getElementById('searchInput').focus(); });
+  document.getElementById('csvBtn').addEventListener('click', ()=>{
+    const head = 'facility,location,lat,lng,class,footprint_ksqft,max_delta_c,driver,waste_kusd_yr,tco2e_yr,urgency';
+    const body = pfRows().map(f=>[f.n,f.loc,f.lat,f.lng,f.t,f.fp,f.d,f.drv,f.w,f.c,f.lv].map(x=>`"${x}"`).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head+'\n'+body],{type:'text/csv'})); a.download = 'sema-portfolio.csv'; a.click();
+  });
+  let secs = 4*3600 + 12*60 + 8;
+  setInterval(()=>{ secs = Math.max(0, secs-1); const p = n=>String(n).padStart(2,'0');
+    document.getElementById('swathCd').textContent = `T − ${p(secs/3600|0)}:${p(secs%3600/60|0)}:${p(secs%60)}`; }, 1000);
+})();
+</script>
+</body>
+</html>
